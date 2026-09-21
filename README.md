@@ -36,6 +36,24 @@ Desktop GUI (Rust + egui) for browsing git repositories hosted on a Synology NAS
 cargo run --release
 ```
 
+## Copying the exe to another Windows machine
+
+The binary is self-contained: `.cargo/config.toml` links the C runtime statically, so the exe needs
+no Visual C++ redistributable on the target machine. Nothing else has to be copied with it.
+
+Two things still have to be true on the other machine:
+
+- **A desktop.** This is a windowed program, so Windows Server needs the Desktop Experience
+  installation option; Server Core has no window manager to open it on.
+- **A renderer.** A server without a graphics driver only offers the generic OpenGL 1.1
+  implementation, which the default backend cannot use. The app then falls back to wgpu, which gets
+  a Direct3D 12 device (down to the WARP software adapter). `YGIT_RENDERER=glow` or
+  `YGIT_RENDERER=wgpu` forces one of them.
+
+When the window cannot open, the reason goes in a dialog and is appended to
+`%LOCALAPPDATA%\ygit\ygit-error.log`, which also collects panics. `ygit.exe --version` prints the
+version and exits without opening anything.
+
 ## Configuration
 
 Profiles are stored in `%APPDATA%\ygit\config.json` (Windows) or `~/.config/ygit/config.json`.

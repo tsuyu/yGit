@@ -1,0 +1,4 @@
+# Link the C runtime into the binary, so the exe runs on a Windows Server that
+# has no Visual C++ redistributable installed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

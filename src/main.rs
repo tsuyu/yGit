@@ -12,25 +12,135 @@ use eframe::egui;
 use ssh::{Cmd, Evt, Repo, RepoDetail};
 use tokio::sync::mpsc::UnboundedSender;
 
-fn main() -> eframe::Result<()> {
+fn main() {
     // git runs this same binary as its SSH transport for password profiles.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(proxy::FLAG) {
         std::process::exit(proxy::run(&args[1..]));
     }
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        // stderr only: a dialog here would block a script that just asks.
+        eprintln!("yGit {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1080.0, 700.0])
-            .with_min_inner_size([760.0, 480.0])
-            .with_title("yGit - Synology git browser"),
-        ..Default::default()
+    // The release build is a GUI binary with no console, so anything that goes
+    // wrong before the window opens would vanish without this.
+    install_panic_log();
+
+    match start_gui() {
+        Ok(()) => {}
+        Err(e) => report(
+            &format!(
+                "yGit could not open its window.
+
+{e}
+
+                 On a server without a graphics driver, try running it with                  YGIT_RENDERER=wgpu, or install a desktop/graphics driver.
+
+                 Details were written to {}",
+                log_path().display()
+            ),
+            true,
+        ),
+    }
+}
+
+/// Opens the window, falling back to the other renderer when the first one has
+/// no usable driver.
+///
+/// A Windows Server without a graphics driver only offers the generic OpenGL
+/// 1.1 implementation, which the default glow backend cannot use; wgpu gets a
+/// Direct3D device there instead, down to the WARP software adapter.
+fn start_gui() -> Result<(), String> {
+    let forced = std::env::var("YGIT_RENDERER").ok();
+    let order = match forced.as_deref() {
+        Some("wgpu") => vec![eframe::Renderer::Wgpu],
+        Some("glow") => vec![eframe::Renderer::Glow],
+        _ => vec![eframe::Renderer::Glow, eframe::Renderer::Wgpu],
     };
-    eframe::run_native(
-        "yGit",
-        options,
-        Box::new(|cc| Ok(Box::new(App::new(cc.egui_ctx.clone())))),
-    )
+
+    let mut errors = Vec::new();
+    for renderer in order {
+        let options = eframe::NativeOptions {
+            renderer,
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([1080.0, 700.0])
+                .with_min_inner_size([760.0, 480.0])
+                .with_title("yGit - Synology git browser"),
+            ..Default::default()
+        };
+        match eframe::run_native(
+            "yGit",
+            options,
+            Box::new(|cc| Ok(Box::new(App::new(cc.egui_ctx.clone())))),
+        ) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let line = format!("{renderer:?} renderer: {e}");
+                log_line(&line);
+                errors.push(line);
+            }
+        }
+    }
+    Err(errors.join("
+"))
+}
+
+/// Where start-up trouble is written down.
+fn log_path() -> std::path::PathBuf {
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("ygit").join("ygit-error.log")
+}
+
+fn log_line(line: &str) {
+    let path = log_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{line}");
+    }
+    eprintln!("{line}");
+}
+
+/// Sends panics to the log file too, so a crash leaves a trace.
+fn install_panic_log() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log_line(&format!("panic: {info}"));
+        previous(info);
+    }));
+}
+
+/// Shows a start-up failure, as a dialog on Windows where there is no console.
+fn report(message: &str, error: bool) {
+    log_line(message);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            MessageBoxW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
+        };
+        let wide = |s: &str| {
+            s.encode_utf16()
+                .chain(std::iter::once(0))
+                .collect::<Vec<u16>>()
+        };
+        let text = wide(message);
+        let title = wide("yGit");
+        let icon = if error { MB_ICONERROR } else { MB_ICONINFORMATION };
+        // Safety: both strings are NUL-terminated and outlive the call.
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | icon) };
+    }
+    #[cfg(not(windows))]
+    let _ = error;
 }
 
 /// State of the "create repository" dialog.
