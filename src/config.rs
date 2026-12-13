@@ -1,16 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum AuthKind {
+    #[default]
     Key,
     Password,
-}
-
-impl Default for AuthKind {
-    fn default() -> Self {
-        AuthKind::Key
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

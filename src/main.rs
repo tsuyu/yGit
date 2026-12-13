@@ -476,8 +476,10 @@ impl App {
                 self.roots_edit = self.cfg.current().repo_roots.join("\n");
             }
             if ui.button("+").on_hover_text("new profile").clicked() {
-                let mut p = Profile::default();
-                p.name = format!("profile {}", self.cfg.profiles.len() + 1);
+                let p = Profile {
+                    name: format!("profile {}", self.cfg.profiles.len() + 1),
+                    ..Default::default()
+                };
                 self.cfg.profiles.push(p);
                 self.cfg.selected = self.cfg.profiles.len() - 1;
                 self.roots_edit = self.cfg.current().repo_roots.join("\n");

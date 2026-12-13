@@ -1071,7 +1071,7 @@ mod dump {
         let root = std::env::var("YGIT_ROOT").unwrap();
         std::fs::write(
             format!("{dir}/list.sh"),
-            super::list_script(&[root.clone()]).unwrap(),
+            super::list_script(std::slice::from_ref(&root)).unwrap(),
         )
         .unwrap();
         std::fs::write(
