@@ -30,11 +30,19 @@ Desktop GUI (Rust + egui) for browsing git repositories hosted on a Synology NAS
 - Opens a real interactive SSH session in a terminal window — either at the NAS home directory or directly inside a repository — by launching the system `ssh` client.
 - Runs ad-hoc remote commands from the bottom bar.
 
-## Build and run
+## Build
 
-```sh
-cargo run --release
-```
+The exe is built by GitLab CI, not on a workstation (`.gitlab-ci.yml`). The Linux runner
+cross-compiles for `x86_64-pc-windows-msvc` with cargo-xwin.
+
+- **`lint`** runs on every push: `cargo fmt --check` and clippy for the Windows target, warnings
+  denied.
+- **`build-windows`** is a manual job on the default branch. Press play on the pipeline page and
+  download the `ygit-<short sha>.zip` artifact, which contains `ygit.exe`. The job log prints the
+  exe's sha256, and the job fails if the exe still imports the Visual C++ runtime DLLs.
+
+`Cargo.lock` is committed and every job builds with `--locked`. Update dependencies on purpose
+with `cargo update` and commit the lock.
 
 ## Copying the exe to another Windows machine
 

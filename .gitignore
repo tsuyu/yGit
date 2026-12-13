@@ -1,6 +1,10 @@
 # Rust build artifacts
 /target
-Cargo.lock
+# Cargo.lock is tracked: CI builds with --locked.
+
+# CI caches (GitLab runner, CARGO_HOME and cargo-xwin downloads)
+/.cargo-home/
+/.xwin-cache/
 
 # IDE and Editor files
 .vscode/

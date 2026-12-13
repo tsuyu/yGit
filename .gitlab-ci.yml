@@ -1,0 +1,95 @@
+# yGit ships only as a Windows .exe, so everything is checked for the Windows target.
+# The runner is Linux, so this cross-compiles with cargo-xwin. It downloads the
+# Microsoft C runtime and Windows SDK, which means accepting Microsoft's licence:
+# https://go.microsoft.com/fwlink/?LinkId=2086102
+#
+# lint: every push. build-windows: started by hand from the pipeline page, on master.
+
+default:
+  image: rust:1.100.1
+  interruptible: true        # a newer pipeline on the same branch cancels this one
+
+stages: [check, build]
+
+variables:
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo-home"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"    # smaller cache, faster build
+  # The runner's connection to crates.io stalls now and then: wait longer and retry more.
+  CARGO_HTTP_TIMEOUT: "120"
+  CARGO_NET_RETRY: "10"
+  CARGO_HTTP_MULTIPLEXING: "false"
+  XWIN_ARCH: x86_64
+  XWIN_CACHE_DIR: "$CI_PROJECT_DIR/.xwin-cache"
+  XWIN_VERSION_TAG: v0.24.2
+  XWIN_SHA256: b17075336a26dbbb11e6ad02c91b198da175f2fab7e252ca60cce532ab61337d
+  # Static C runtime, so the exe needs no Visual C++ redistributable. .cargo/config.toml
+  # says the same, but rustflags from the environment (cargo-xwin sets some) win over it.
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
+
+.xwin-setup:
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends clang lld llvm cmake ninja-build nasm
+    # cargo-xwin calls these by their Windows-style names; Debian may only ship the others.
+    - command -v clang-cl || ln -s "$(command -v clang)" /usr/local/bin/clang-cl
+    - command -v llvm-lib || ln -s "$(command -v llvm-ar)" /usr/local/bin/llvm-lib
+    - command -v lld-link || ln -s "$(command -v ld.lld)" /usr/local/bin/lld-link
+    - clang --version | head -1; cmake --version | head -1; nasm -v
+    - rustup target add x86_64-pc-windows-msvc
+    - rustup component add llvm-tools
+    - curl -fsSL --retry 5 -o /tmp/cargo-xwin.tar.gz "https://github.com/rust-cross/cargo-xwin/releases/download/$XWIN_VERSION_TAG/cargo-xwin-$XWIN_VERSION_TAG.x86_64-unknown-linux-musl.tar.gz"
+    - echo "$XWIN_SHA256  /tmp/cargo-xwin.tar.gz" | sha256sum -c -
+    - tar -xzf /tmp/cargo-xwin.tar.gz -C /usr/local/bin cargo-xwin
+
+lint:
+  extends: .xwin-setup
+  stage: check
+  timeout: 45 minutes
+  cache:
+    key: windows-lint
+    when: always             # keep the downloads even if the job fails
+    paths:
+      - .cargo-home/registry
+      - .cargo-home/git
+      - .xwin-cache/
+      - target/
+  script:
+    - rustup component add rustfmt clippy
+    - cargo fmt --check
+    - cargo xwin clippy --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+
+build-windows:
+  extends: .xwin-setup
+  stage: build
+  needs: [lint]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true    # the pipeline counts as passed when nobody starts it
+  timeout: 60 minutes
+  cache:
+    key: windows-release
+    when: always
+    paths:
+      - .cargo-home/registry
+      - .cargo-home/git
+      - .xwin-cache/
+      - target/
+  script:
+    - cargo xwin build --release --locked --target x86_64-pc-windows-msvc
+    - cp target/x86_64-pc-windows-msvc/release/ygit.exe .
+    # Fail if the exe still depends on the Visual C++ runtime DLLs.
+    - llvm-objdump -p ygit.exe | grep -i 'DLL Name'
+    # (Not "! cmd": bash's errexit ignores a negated command, so it could never fail the job.)
+    - |
+      if llvm-objdump -p ygit.exe | grep -iE 'vcruntime|msvcp|api-ms-win-crt|ucrtbase'; then
+        echo "ygit.exe imports the Visual C++ runtime: crt-static was lost"; exit 1
+      fi
+    - sha256sum ygit.exe
+  artifacts:
+    name: "ygit-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - ygit.exe
+    expire_in: 2 weeks
