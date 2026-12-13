@@ -9,7 +9,7 @@
 
 use std::io::{Read, Write};
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use russh::ChannelMsg;
 use tokio::sync::mpsc::unbounded_channel;
 

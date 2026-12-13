@@ -1,13 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
+use russh::ChannelMsg;
 use russh::client::{self, Handle};
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate};
-use russh::ChannelMsg;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::config::{default_key_candidates, AuthKind, Profile};
+use crate::config::{AuthKind, Profile, default_key_candidates};
 
 /// The tip commit of a repository, as shown in the repository list.
 #[derive(Debug, Clone)]
@@ -120,16 +120,27 @@ pub enum Cmd {
 /// Events sent from the SSH worker back to the UI thread.
 pub enum Evt {
     Log(String),
-    Connected { banner: String },
+    Connected {
+        banner: String,
+    },
     Disconnected,
     Failed(String),
     Repos(RepoList),
     Detail(String, RepoDetail),
-    Output { label: String, text: String },
-    Created { path: String },
-    Deleted { path: String },
+    Output {
+        label: String,
+        text: String,
+    },
+    Created {
+        path: String,
+    },
+    Deleted {
+        path: String,
+    },
     /// A local `git clone` finished; `dest` is the directory it wrote.
-    Cloned { dest: String },
+    Cloned {
+        dest: String,
+    },
     /// A local `git clone` failed.
     CloneFailed(String),
     Busy(bool),
@@ -145,7 +156,10 @@ pub struct Client {
 impl client::Handler for Client {
     type Error = russh::Error;
 
-    async fn check_server_key(&mut self, key: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+    async fn check_server_key(
+        &mut self,
+        key: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
         let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
             let _ = self
                 .log
@@ -238,7 +252,8 @@ async fn worker(
                 passphrase,
             } => match connect(&profile, &password, &passphrase, &log_forwarder(&bridge)).await {
                 Ok(handle) => {
-                    let probe = "uname -a; git --version 2>/dev/null || echo 'git: not found in PATH'";
+                    let probe =
+                        "uname -a; git --version 2>/dev/null || echo 'git: not found in PATH'";
                     let banner = run(&handle, probe)
                         .await
                         .unwrap_or_else(|e| format!("(probe failed: {e})"));
@@ -679,7 +694,10 @@ fn parse_detail(out: &str) -> RepoDetail {
             }
             "branches" if !line.trim().is_empty() => d.branches.push(line.trim().to_string()),
             "head" if !line.trim().is_empty() => {
-                d.head = line.trim().trim_start_matches("ref: refs/heads/").to_string();
+                d.head = line
+                    .trim()
+                    .trim_start_matches("ref: refs/heads/")
+                    .to_string();
             }
             "size" if !line.trim().is_empty() => d.size = line.trim().to_string(),
             _ => {}
@@ -919,9 +937,11 @@ mod tests {
 
     #[test]
     fn missing_git_is_reported() {
-        let list = parse_repo_lines("/volume1/git/a.git	1		
+        let list = parse_repo_lines(
+            "/volume1/git/a.git	1		
 <<<NOGIT
-");
+",
+        );
         assert!(list.no_git);
         assert_eq!(list.repos.len(), 1);
         assert!(list.repos[0].last.is_none());
@@ -947,8 +967,10 @@ mod tests {
     #[test]
     fn detail_output_is_parsed_and_capped() {
         let sep = SEP;
-        let mut out = String::from("<<<LOG
-");
+        let mut out = String::from(
+            "<<<LOG
+",
+        );
         for i in 0..(LOG_LIMIT + 1) {
             out.push_str(&format!(
                 "h{i}{sep}Ada{sep}2026-01-0{d}T00:00:00+00:00{sep}{i} days ago{sep}commit {i}
@@ -956,14 +978,16 @@ mod tests {
                 d = i % 9 + 1
             ));
         }
-        out.push_str("<<<BRANCHES
+        out.push_str(
+            "<<<BRANCHES
 main
 dev
 <<<HEAD
 ref: refs/heads/main
 <<<SIZE
 4.0K
-");
+",
+        );
 
         let d = parse_detail(&out);
         assert_eq!(d.commits.len(), LOG_LIMIT);
@@ -1009,12 +1033,15 @@ ref: refs/heads/main
             "",
             "relative/a.git",
             "/",
-            "/volume1/git",           // the root itself
+            "/volume1/git",            // the root itself
             "/volume1/gitolite/a.git", // shares a prefix but is not inside
             "/etc",
             "/volume1/git/../../etc",
         ] {
-            assert!(delete_target(bad, &roots, false).is_err(), "accepted {bad:?}");
+            assert!(
+                delete_target(bad, &roots, false).is_err(),
+                "accepted {bad:?}"
+            );
         }
         // A bare repository has no working tree to delete.
         assert!(delete_target("/volume1/git/a.git", &roots, true).is_err());
@@ -1029,8 +1056,7 @@ ref: refs/heads/main
         assert!(script.contains("not a git repository"));
         assert!(script.contains("rm -rf -- \"$d\""));
 
-        let (target, script) =
-            delete_script("/volume1/git/proj/.git", &roots, true).unwrap();
+        let (target, script) = delete_script("/volume1/git/proj/.git", &roots, true).unwrap();
         assert_eq!(target, "/volume1/git/proj");
         assert!(script.contains("not a working copy"));
     }
@@ -1043,7 +1069,11 @@ mod dump {
     fn scripts() {
         let dir = std::env::var("YGIT_DUMP").unwrap();
         let root = std::env::var("YGIT_ROOT").unwrap();
-        std::fs::write(format!("{dir}/list.sh"), super::list_script(&[root.clone()]).unwrap()).unwrap();
+        std::fs::write(
+            format!("{dir}/list.sh"),
+            super::list_script(&[root.clone()]).unwrap(),
+        )
+        .unwrap();
         std::fs::write(
             format!("{dir}/detail.sh"),
             super::detail_script(&std::env::var("YGIT_REPO").unwrap()),

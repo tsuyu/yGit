@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 use crate::config::{AuthKind, Profile};
 use crate::proxy;
@@ -117,8 +117,18 @@ fn launch(program: &str, args: &[String]) -> Result<String> {
         "xterm",
     ] {
         let spawned = match term {
-            "gnome-terminal" => Command::new(term).arg("--").arg("sh").arg("-c").arg(&full).spawn(),
-            _ => Command::new(term).arg("-e").arg("sh").arg("-c").arg(&full).spawn(),
+            "gnome-terminal" => Command::new(term)
+                .arg("--")
+                .arg("sh")
+                .arg("-c")
+                .arg(&full)
+                .spawn(),
+            _ => Command::new(term)
+                .arg("-e")
+                .arg("sh")
+                .arg("-c")
+                .arg(&full)
+                .spawn(),
         };
         if spawned.is_ok() {
             return Ok(full);
@@ -131,7 +141,9 @@ fn launch(program: &str, args: &[String]) -> Result<String> {
 fn shell_join(args: &[String]) -> String {
     args.iter()
         .map(|a| {
-            if a.chars().all(|c| c.is_alphanumeric() || "@_-.:/".contains(c)) {
+            if a.chars()
+                .all(|c| c.is_alphanumeric() || "@_-.:/".contains(c))
+            {
                 a.clone()
             } else {
                 format!("'{}'", a.replace('\'', "'\\''"))
@@ -173,7 +185,10 @@ pub fn clone_dir_name(repo_path: &str) -> String {
 
 /// Quotes one word for the POSIX shell git uses to split `GIT_SSH_COMMAND`.
 fn sh_quote(s: &str) -> String {
-    if !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "@_-.:/=".contains(c)) {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_alphanumeric() || "@_-.:/=".contains(c))
+    {
         return s.to_string();
     }
     format!("'{}'", s.replace('\'', "'\''"))
@@ -211,7 +226,11 @@ pub fn git_ssh_command(profile: &Profile) -> String {
         }
         .to_string(),
     );
-    parts.iter().map(|p| sh_quote(p)).collect::<Vec<_>>().join(" ")
+    parts
+        .iter()
+        .map(|p| sh_quote(p))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Where a clone of `repo_path` would land under `parent`, plus its arguments.
@@ -230,11 +249,7 @@ pub fn clone_args(
     } else {
         folder.to_string()
     };
-    if folder.is_empty()
-        || folder == "."
-        || folder == ".."
-        || folder.contains(['/', '\\'])
-    {
+    if folder.is_empty() || folder == "." || folder == ".." || folder.contains(['/', '\\']) {
         return Err(anyhow!("'{folder}' is not a valid folder name"));
     }
     if parent.as_os_str().is_empty() {
@@ -413,7 +428,13 @@ fn checkout_after_clone(dest: &Path) -> String {
 
     let (ok, out) = git_local(
         dest,
-        &["checkout", "-B", &branch, "--track", &format!("origin/{branch}")],
+        &[
+            "checkout",
+            "-B",
+            &branch,
+            "--track",
+            &format!("origin/{branch}"),
+        ],
     );
     if ok {
         format!(
@@ -463,11 +484,16 @@ mod tests {
         assert_eq!(args[2], "--branch");
         assert_eq!(args[3], "dev");
         assert!(
-            clone_args("/volume1/git/p.git", "ssh://x/p.git", parent, "", "--upload-pack=evil")
-                .is_err()
+            clone_args(
+                "/volume1/git/p.git",
+                "ssh://x/p.git",
+                parent,
+                "",
+                "--upload-pack=evil"
+            )
+            .is_err()
         );
     }
-
 
     /// Builds a bare repository whose HEAD names a branch nobody pushed, the
     /// shape that makes `git clone` check nothing out.
@@ -537,7 +563,10 @@ mod tests {
             preferred_branch(&branches(&["dev", "master"])).as_deref(),
             Some("master")
         );
-        assert_eq!(preferred_branch(&branches(&["topic"])).as_deref(), Some("topic"));
+        assert_eq!(
+            preferred_branch(&branches(&["topic"])).as_deref(),
+            Some("topic")
+        );
         assert_eq!(preferred_branch(&[]), None);
     }
 

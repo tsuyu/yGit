@@ -5,7 +5,7 @@ mod proxy;
 mod ssh;
 mod terminal;
 
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use config::{AuthKind, Config, Profile};
 use eframe::egui;
@@ -83,8 +83,7 @@ fn start_gui() -> Result<(), String> {
             }
         }
     }
-    Err(errors.join("
-"))
+    Err(errors.join("\n"))
 }
 
 /// Where start-up trouble is written down.
@@ -126,7 +125,7 @@ fn report(message: &str, error: bool) {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            MessageBoxW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
+            MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MessageBoxW,
         };
         let wide = |s: &str| {
             s.encode_utf16()
@@ -135,9 +134,20 @@ fn report(message: &str, error: bool) {
         };
         let text = wide(message);
         let title = wide("yGit");
-        let icon = if error { MB_ICONERROR } else { MB_ICONINFORMATION };
+        let icon = if error {
+            MB_ICONERROR
+        } else {
+            MB_ICONINFORMATION
+        };
         // Safety: both strings are NUL-terminated and outlive the call.
-        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | icon) };
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                text.as_ptr(),
+                title.as_ptr(),
+                MB_OK | icon,
+            )
+        };
     }
     #[cfg(not(windows))]
     let _ = error;
@@ -715,9 +725,7 @@ impl App {
                                             {
                                                 want_clone = Some(CloneRepo {
                                                     path: repo.path.clone(),
-                                                    url: terminal::clone_url(
-                                                        &profile, &repo.path,
-                                                    ),
+                                                    url: terminal::clone_url(&profile, &repo.path),
                                                     parent: String::new(),
                                                     folder: terminal::clone_dir_name(&repo.path),
                                                     branch: String::new(),
@@ -726,16 +734,17 @@ impl App {
                                                 });
                                             }
                                             if ui.small_button("Copy URL").clicked() {
-                                                want_copy = Some(terminal::clone_url(
-                                                    &profile, &repo.path,
-                                                ));
+                                                want_copy =
+                                                    Some(terminal::clone_url(&profile, &repo.path));
                                             }
                                             if ui.small_button("Details").clicked() {
                                                 want_detail = Some(repo.path.clone());
                                             }
                                             if ui
                                                 .small_button("Delete")
-                                                .on_hover_text("delete this repository on the server")
+                                                .on_hover_text(
+                                                    "delete this repository on the server",
+                                                )
                                                 .clicked()
                                             {
                                                 want_delete = Some(DeleteRepo {
@@ -841,9 +850,7 @@ impl App {
                                         ui.selectable_value(&mut dlg.root, r.clone(), r);
                                     }
                                 });
-                            ui.add(
-                                egui::TextEdit::singleline(&mut dlg.root).desired_width(200.0),
-                            );
+                            ui.add(egui::TextEdit::singleline(&mut dlg.root).desired_width(200.0));
                         });
                         ui.end_row();
 
@@ -853,7 +860,8 @@ impl App {
                                 .hint_text("my-project")
                                 .desired_width(260.0),
                         );
-                        submit |= resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        submit |=
+                            resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         ui.end_row();
 
                         ui.label("Description");
@@ -955,15 +963,17 @@ impl App {
                 }
 
                 ui.add_space(6.0);
-                ui.label(format!("Type the repository name ({}) to confirm:", dlg.name));
+                ui.label(format!(
+                    "Type the repository name ({}) to confirm:",
+                    dlg.name
+                ));
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut dlg.typed)
                         .hint_text(&dlg.name)
                         .desired_width(260.0),
                 );
-                submit |= resp.lost_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                    && confirmed;
+                submit |=
+                    resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && confirmed;
 
                 if !dlg.error.is_empty() {
                     ui.colored_label(egui::Color32::from_rgb(220, 100, 100), &dlg.error);
@@ -1165,11 +1175,7 @@ impl App {
                     } else {
                         format!(" (branch {})", dlg.branch.trim())
                     };
-                    self.push_log(format!(
-                        "git clone {} -> {}{on}",
-                        dlg.url,
-                        dest.display()
-                    ));
+                    self.push_log(format!("git clone {} -> {}{on}", dlg.url, dest.display()));
                     self.start_clone(&dlg);
                 }
                 Err(e) => dlg.error = e.to_string(),
@@ -1222,7 +1228,9 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let connected = self.conn == Conn::Up;
-                let run = ui.add_enabled(connected, egui::Button::new("Run")).clicked();
+                let run = ui
+                    .add_enabled(connected, egui::Button::new("Run"))
+                    .clicked();
                 let entered = ui
                     .add_enabled(
                         connected,
@@ -1297,8 +1305,7 @@ impl App {
                                             c.hash, c.date, c.author, c.subject
                                         ));
                                     }
-                                    ui.label(&c.when)
-                                        .on_hover_text(&c.date);
+                                    ui.label(&c.when).on_hover_text(&c.date);
                                     ui.label(&c.author);
                                     ui.label(&c.subject);
                                     ui.end_row();

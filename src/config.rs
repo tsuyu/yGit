@@ -37,10 +37,7 @@ impl Default for Profile {
             user: String::new(),
             auth: AuthKind::Key,
             key_path: String::new(),
-            repo_roots: vec![
-                "/volume1/git".to_string(),
-                "/volume1/homes".to_string(),
-            ],
+            repo_roots: vec!["/volume1/git".to_string(), "/volume1/homes".to_string()],
             strict_host_key: false,
         }
     }
